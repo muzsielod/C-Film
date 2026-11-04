@@ -19,7 +19,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private SurfaceHolder surfaceHolder;
     private SonyCameraController cameraController;
     private boolean previewReady;
-    private boolean previewCallbackAttached;
+    private boolean activityResumed;
     private boolean capturePressed;
     private boolean focusPressed;
     private String previewFailure;
@@ -36,6 +36,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         SurfaceView preview = new SurfaceView(this);
         surfaceHolder = preview.getHolder();
         surfaceHolder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS);
+        surfaceHolder.addCallback(this);
 
         FrameLayout root = new FrameLayout(this);
         root.addView(preview, new FrameLayout.LayoutParams(
@@ -48,18 +49,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override
     protected void onResume() {
         super.onResume();
-        try {
-            cameraController = SonyCameraController.open();
-            shelfView.setLastInput("Camera opened; waiting for preview surface");
-            surfaceHolder.addCallback(this);
-            previewCallbackAttached = true;
-            if (surfaceHolder.getSurface().isValid()) {
-                startPreviewIfReady(surfaceHolder);
-            }
-        } catch (SonyCameraController.CameraAccessException e) {
-            cameraController = null;
-            shelfView.setLastInput("Camera unavailable: " + e.getMessage());
-            Log.e(TAG, "Unable to initialize Sony camera", e);
+        activityResumed = true;
+        if (surfaceHolder.getSurface().isValid()) {
+            openCameraAndStartPreview(surfaceHolder);
+        } else {
+            shelfView.setLastInput("Waiting for camera preview surface");
         }
     }
 
@@ -79,14 +73,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 Log.e(TAG, "Unable to cancel Sony autofocus while pausing", e);
             }
         }
+        activityResumed = false;
         capturePressed = false;
         focusPressed = false;
         previewReady = false;
         previewFailure = null;
-        if (previewCallbackAttached) {
-            surfaceHolder.removeCallback(this);
-            previewCallbackAttached = false;
-        }
         if (cameraController != null) {
             cameraController.close();
             cameraController = null;
@@ -154,14 +145,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
-        startPreviewIfReady(holder);
+        openCameraAndStartPreview(holder);
     }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        if (cameraController != null) {
-            startPreviewIfReady(holder);
-        }
+        openCameraAndStartPreview(holder);
     }
 
     @Override
@@ -176,13 +165,23 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         }
     }
 
-    private void startPreviewIfReady() {
-        startPreviewIfReady(surfaceHolder);
-    }
-
-    private void startPreviewIfReady(SurfaceHolder holder) {
-        if (cameraController == null || holder == null || !holder.getSurface().isValid()
-            || previewReady) {
+    private void openCameraAndStartPreview(SurfaceHolder holder) {
+        if (!activityResumed || holder == null || !holder.getSurface().isValid()) {
+            return;
+        }
+        if (cameraController == null) {
+            try {
+                cameraController = SonyCameraController.open();
+                previewFailure = null;
+                shelfView.setLastInput("Camera opened; starting preview");
+            } catch (SonyCameraController.CameraAccessException e) {
+                previewFailure = "Camera unavailable: " + e.getMessage();
+                shelfView.setLastInput(previewFailure);
+                Log.e(TAG, "Unable to initialize Sony camera", e);
+                return;
+            }
+        }
+        if (previewReady) {
             return;
         }
         try {
@@ -203,7 +202,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     private void startFocus() {
         if (!previewReady) {
-            startPreviewIfReady();
+            openCameraAndStartPreview(surfaceHolder);
         }
         if (cameraController == null || !previewReady) {
             shelfView.setLastInput(previewFailure == null
@@ -243,7 +242,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             return;
         }
         if (!previewReady) {
-            startPreviewIfReady();
+            openCameraAndStartPreview(surfaceHolder);
         }
         if (cameraController == null || !previewReady) {
             shelfView.setLastInput(previewFailure == null

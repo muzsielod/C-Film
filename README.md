@@ -27,11 +27,11 @@ profiles are not connected to a renderer or Sony camera picture-style controls y
 The Android app in `app/` is the first side-loadable C-Film adaptation slice. It draws a
 camera-sized film shelf backed by M-Film look definitions, lets the user navigate stocks and
 load/unload a demo roll, and reports Sony key scan events. Its layout uses a 640x480 design
-baseline so text remains legible on the camera's 4:3 display. Sony CameraEx is opened while the
-activity is visible and released when it pauses. The app starts a camera preview, uses S1_1 (scan
-516) for autofocus, and requests a still photo on S2 (scan 518) only while a demo roll is loaded.
-A loaded demo roll keeps the selected stock fixed until the roll is unloaded. The selected film
-look is not applied to captured photos, and exposures are not counted yet.
+baseline so text remains legible on the camera's 4:3 display. After the preview surface is created,
+the app opens Sony CameraEx, starts preview, and releases the camera when the activity pauses. It
+uses S1_1 (scan 516) for autofocus and requests a still photo on S2 (scan 518) only while a demo
+roll is loaded. A loaded demo roll keeps the selected stock fixed until the roll is unloaded. The
+selected film look is not applied to captured photos, and exposures are not counted yet.
 
 On the ILCE-7, Sony scan code 517 is `ISV_KEY_S1_2`, the second half-press stage—not the full
 shutter. `ISV_KEY_S2` is scan code 518. S1_2 is reported separately and never triggers a photo.
