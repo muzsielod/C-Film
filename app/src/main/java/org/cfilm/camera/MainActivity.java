@@ -1,7 +1,9 @@
 package org.cfilm.camera;
 
 import android.app.Activity;
+import android.hardware.Camera;
 import android.os.Bundle;
+import android.os.Handler;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.SurfaceHolder;
@@ -22,7 +24,18 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private boolean activityResumed;
     private boolean capturePressed;
     private boolean focusPressed;
+    private volatile boolean previewFrameReceived;
     private String previewFailure;
+    private final Handler previewHandler = new Handler();
+    private final Runnable previewFrameTimeout = new Runnable() {
+        @Override
+        public void run() {
+            if (activityResumed && previewReady && !previewFrameReceived) {
+                shelfView.setCameraStatus("Preview started, but no live frames arrived");
+                Log.e(TAG, "Camera.startPreview returned, but no preview frames arrived");
+            }
+        }
+    };
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -33,47 +46,16 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         shelfState = new FilmShelfState();
         shelfView = new FilmShelfView(this, shelfState);
 
-        final SurfaceView preview = new SurfaceView(this);
+        SurfaceView preview = new SurfaceView(this);
         surfaceHolder = preview.getHolder();
         surfaceHolder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS);
         surfaceHolder.addCallback(this);
-        preview.setZOrderOnTop(true);
 
-        FrameLayout root = new FrameLayout(this) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-                int width = MeasureSpec.getSize(widthMeasureSpec);
-                int height = MeasureSpec.getSize(heightMeasureSpec);
-                float scale = Math.min(width / 640.0f, height / 480.0f);
-                int previewWidth = Math.round(198.0f * scale);
-                int previewHeight = Math.round(104.0f * scale);
-                shelfView.measure(
-                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
-                preview.measure(
-                    MeasureSpec.makeMeasureSpec(previewWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(previewHeight, MeasureSpec.EXACTLY));
-            }
-
-            @Override
-            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-                int width = right - left;
-                int height = bottom - top;
-                float scale = Math.min(width / 640.0f, height / 480.0f);
-                int offsetX = Math.round((width - 640.0f * scale) / 2.0f);
-                int offsetY = Math.round((height - 480.0f * scale) / 2.0f);
-                shelfView.layout(0, 0, width, height);
-                int previewLeft = offsetX + Math.round(402.0f * scale);
-                int previewTop = offsetY + Math.round(120.0f * scale);
-                preview.layout(previewLeft, previewTop,
-                    previewLeft + preview.getMeasuredWidth(),
-                    previewTop + preview.getMeasuredHeight());
-            }
-        };
+        FrameLayout root = new FrameLayout(this);
+        root.addView(preview, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         root.addView(shelfView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        root.addView(preview, new FrameLayout.LayoutParams(1, 1));
         setContentView(root);
     }
 
@@ -81,10 +63,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     protected void onResume() {
         super.onResume();
         activityResumed = true;
+        notifySonyCameraApp();
+        setSonyPreviewColorDepth();
+        shelfView.setCameraStatus("Waiting for camera preview surface");
         if (surfaceHolder.getSurface().isValid()) {
             openCameraAndStartPreview(surfaceHolder);
-        } else {
-            shelfView.setLastInput("Waiting for camera preview surface");
         }
     }
 
@@ -108,7 +91,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         capturePressed = false;
         focusPressed = false;
         previewReady = false;
+        previewFrameReceived = false;
+        previewHandler.removeCallbacks(previewFrameTimeout);
         previewFailure = null;
+        setSonyPreviewColorDepth();
         if (cameraController != null) {
             cameraController.close();
             cameraController = null;
@@ -135,7 +121,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 shelfView.setLastInput("Release the shutter before changing the roll");
             } else {
                 shelfState.toggleRoll();
-                shelfView.stateChanged(shelfState.isRollLoaded()
+                shelfView.setLastInput(shelfState.isRollLoaded()
                     ? "Roll loaded: " + shelfState.getSelectedLook().name
                     : "Roll unloaded");
             }
@@ -187,8 +173,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         previewReady = false;
+        previewFrameReceived = false;
+        previewHandler.removeCallbacks(previewFrameTimeout);
+        shelfView.setCameraStatus("Preview surface destroyed");
         if (cameraController != null) {
             try {
+                cameraController.setPreviewFrameCallback(null);
                 cameraController.stopPreview();
             } catch (RuntimeException e) {
                 Log.e(TAG, "Unable to stop Sony camera preview", e);
@@ -200,14 +190,21 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (!activityResumed || holder == null || !holder.getSurface().isValid()) {
             return;
         }
+        android.graphics.Rect surfaceFrame = holder.getSurfaceFrame();
+        if (surfaceFrame.width() <= 1 || surfaceFrame.height() <= 1) {
+            shelfView.setCameraStatus("Preview surface is too small; waiting for layout");
+            return;
+        }
+        shelfView.setCameraStatus("Preview surface ready: "
+            + surfaceFrame.width() + "x" + surfaceFrame.height());
         if (cameraController == null) {
             try {
                 cameraController = SonyCameraController.open();
                 previewFailure = null;
-                shelfView.setLastInput("Camera opened; starting preview");
+                shelfView.setCameraStatus("Camera opened; starting preview");
             } catch (SonyCameraController.CameraAccessException e) {
                 previewFailure = "Camera unavailable: " + e.getMessage();
-                shelfView.setLastInput(previewFailure);
+                shelfView.setCameraStatus(previewFailure);
                 Log.e(TAG, "Unable to initialize Sony camera", e);
                 return;
             }
@@ -216,18 +213,67 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             return;
         }
         try {
-            cameraController.startPreview(holder);
+            previewFrameReceived = false;
+            cameraController.startPreview(holder, new Camera.PreviewCallback() {
+                @Override
+                public void onPreviewFrame(byte[] data, Camera camera) {
+                    if (previewFrameReceived) {
+                        return;
+                    }
+                    previewFrameReceived = true;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            previewHandler.removeCallbacks(previewFrameTimeout);
+                            if (activityResumed) {
+                                shelfView.setCameraStatus(
+                                    "Live camera frames received; load a roll to take photos");
+                            }
+                        }
+                    });
+                }
+            });
             previewReady = true;
             previewFailure = null;
-            shelfView.setLastInput("Camera preview ready; load a roll to take photos");
+            shelfView.setCameraStatus("Preview started; waiting for live camera frames");
+            previewHandler.postDelayed(previewFrameTimeout, 5000L);
         } catch (IOException e) {
             previewFailure = "Camera preview failed: " + e.getMessage();
-            shelfView.setLastInput(previewFailure);
+            shelfView.setCameraStatus(previewFailure);
             Log.e(TAG, "Unable to connect Sony camera preview surface", e);
         } catch (RuntimeException e) {
             previewFailure = "Camera preview failed: " + e.getMessage();
-            shelfView.setLastInput(previewFailure);
+            shelfView.setCameraStatus(previewFailure);
             Log.e(TAG, "Unable to start Sony camera preview", e);
+        }
+    }
+
+    private void notifySonyCameraApp() {
+        android.content.Intent intent =
+            new android.content.Intent("com.android.server.DAConnectionManagerService.AppInfoReceive");
+        intent.putExtra("package_name", getComponentName().getPackageName());
+        intent.putExtra("class_name", getComponentName().getClassName());
+        sendBroadcast(intent);
+    }
+
+    private void setSonyPreviewColorDepth() {
+        try {
+            Class<?> framebufferType = Class.forName(
+                "com.sony.scalar.sysutil.didep.Gpelibrary$GS_FRAMEBUFFER_TYPE");
+            Object rgba4444 = framebufferType.getField("RGBA4444").get(null);
+            Class<?> gpeLibrary = Class.forName("com.sony.scalar.sysutil.didep.Gpelibrary");
+            gpeLibrary.getMethod("changeFrameBufferPixel", framebufferType)
+                .invoke(null, rgba4444);
+        } catch (ClassNotFoundException e) {
+            Log.w(TAG, "Sony display API is unavailable", e);
+        } catch (NoSuchFieldException e) {
+            Log.e(TAG, "Sony RGBA4444 display mode is unavailable", e);
+        } catch (NoSuchMethodException e) {
+            Log.e(TAG, "Sony framebuffer color-depth API is unavailable", e);
+        } catch (IllegalAccessException e) {
+            Log.e(TAG, "Cannot access Sony framebuffer color-depth API", e);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            Log.e(TAG, "Unable to set Sony framebuffer color depth", e.getCause());
         }
     }
 

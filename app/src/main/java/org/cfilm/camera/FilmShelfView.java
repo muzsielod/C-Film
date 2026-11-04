@@ -10,7 +10,6 @@ import android.view.View;
 final class FilmShelfView extends View {
     private static final float DESIGN_WIDTH = 640.0f;
     private static final float DESIGN_HEIGHT = 480.0f;
-    private static final int BACKGROUND = 0xff171716;
     private static final int PANEL = 0xff242421;
     private static final int TEXT = 0xfff0eee6;
     private static final int MUTED = 0xffaaa69a;
@@ -20,6 +19,7 @@ final class FilmShelfView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final FilmShelfState state;
     private String lastInput = "Waiting for camera keys";
+    private String cameraStatus = "Waiting for preview surface";
 
     FilmShelfView(Context context, FilmShelfState state) {
         super(context);
@@ -29,6 +29,11 @@ final class FilmShelfView extends View {
 
     void setLastInput(String input) {
         lastInput = input;
+        invalidate();
+    }
+
+    void setCameraStatus(String status) {
+        cameraStatus = status;
         invalidate();
     }
 
@@ -46,7 +51,7 @@ final class FilmShelfView extends View {
         float left = (width - DESIGN_WIDTH * scale) / 2.0f;
         float top = (height - DESIGN_HEIGHT * scale) / 2.0f;
 
-        canvas.drawColor(BACKGROUND);
+        canvas.drawColor(0x70000000);
 
         canvas.save();
         canvas.translate(left, top);
@@ -91,12 +96,13 @@ final class FilmShelfView extends View {
         }
         drawText(canvas, "S2 capture when roll is loaded", 412, 333, 10, MUTED, false);
 
-        drawText(canvas, "CAMERA INPUT", 32, 354, 13, MUTED, true);
-        drawText(canvas, lastInput, 32, 379, 13, TEXT, false);
+        drawText(canvas, "CAMERA STATUS", 32, 354, 13, MUTED, true);
+        drawText(canvas, cameraStatus, 32, 379, 13, TEXT, false);
+        drawText(canvas, "LAST INPUT: " + lastInput, 32, 401, 11, MUTED, false);
         drawText(canvas, "UP / DOWN  SELECT LOOK        ENTER  LOAD / UNLOAD",
-            32, 421, 12, TEXT, true);
+            32, 436, 12, TEXT, true);
         drawText(canvas, "S1_1 FOCUS   S2 CAPTURE   DELETE EXIT",
-            32, 451, 12, MUTED, false);
+            32, 463, 12, MUTED, false);
 
         canvas.restore();
     }

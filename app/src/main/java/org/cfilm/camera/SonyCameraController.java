@@ -73,9 +73,14 @@ final class SonyCameraController {
         return new SonyCameraController(cameraExType, cameraEx, (Camera) normalCamera);
     }
 
-    void startPreview(SurfaceHolder holder) throws IOException {
+    void startPreview(SurfaceHolder holder, Camera.PreviewCallback callback) throws IOException {
         camera.setPreviewDisplay(holder);
+        camera.setOneShotPreviewCallback(callback);
         camera.startPreview();
+    }
+
+    void setPreviewFrameCallback(Camera.PreviewCallback callback) {
+        camera.setOneShotPreviewCallback(callback);
     }
 
     void stopPreview() {
