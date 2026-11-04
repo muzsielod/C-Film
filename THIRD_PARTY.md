@@ -1,11 +1,11 @@
 # Third-party components
 
-## OpenMemories: Framework and Sony API stubs
+## OpenMemories: Framework Sony key identifiers
 
-C-Film compiles against the `ScalarInput` key identifiers from the
-[OpenMemories: Framework](https://github.com/ma1co/OpenMemories-Framework) stubs, pinned to commit
-`f8df3504d8684433a331ee869e64f67cc8be9730`. The stubs are MIT-licensed, compile-only, and are not
-packaged in the app. No OpenMemories runtime framework classes are used yet.
+The values in `app/src/main/java/org/cfilm/camera/SonyKeys.java` correspond to the `ScalarInput`
+key identifiers in [OpenMemories: Framework](https://github.com/ma1co/OpenMemories-Framework),
+pinned for reference to commit `f8df3504d8684433a331ee869e64f67cc8be9730`. C-Film includes only
+these numeric identifiers; it does not depend on or package the framework or stubs.
 
 Copyright (c) 2016 ma1co
 

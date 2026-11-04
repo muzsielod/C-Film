@@ -20,7 +20,5 @@ android {
 }
 
 dependencies {
-    provided 'com.github.ma1co.OpenMemories-Framework:stubs:f8df3504d8684433a331ee869e64f67cc8be9730'
-
     testCompile 'junit:junit:4.13.2'
 }

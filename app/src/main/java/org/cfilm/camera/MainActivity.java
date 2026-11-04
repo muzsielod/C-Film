@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.WindowManager;
-import com.sony.scalar.sysutil.ScalarInput;
 
 public final class MainActivity extends Activity {
     private FilmShelfState shelfState;
@@ -28,21 +27,21 @@ public final class MainActivity extends Activity {
         }
 
         int scanCode = event.getScanCode();
-        if (is(scanCode, keyCode, ScalarInput.ISV_KEY_UP, KeyEvent.KEYCODE_DPAD_UP)) {
+        if (is(scanCode, keyCode, SonyKeys.UP, KeyEvent.KEYCODE_DPAD_UP)) {
             shelfState.moveSelection(-1);
             shelfView.stateChanged("UP - selected " + shelfState.getSelectedLook().name);
-        } else if (is(scanCode, keyCode, ScalarInput.ISV_KEY_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)) {
+        } else if (is(scanCode, keyCode, SonyKeys.DOWN, KeyEvent.KEYCODE_DPAD_DOWN)) {
             shelfState.moveSelection(1);
             shelfView.stateChanged("DOWN - selected " + shelfState.getSelectedLook().name);
-        } else if (is(scanCode, keyCode, ScalarInput.ISV_KEY_ENTER, KeyEvent.KEYCODE_DPAD_CENTER)
+        } else if (is(scanCode, keyCode, SonyKeys.ENTER, KeyEvent.KEYCODE_DPAD_CENTER)
             || keyCode == KeyEvent.KEYCODE_ENTER) {
             shelfState.toggleRoll();
             shelfView.stateChanged(shelfState.isRollLoaded()
                 ? "Roll loaded: " + shelfState.getSelectedLook().name
                 : "Roll unloaded");
-        } else if (scanCode == ScalarInput.ISV_KEY_S1_1) {
+        } else if (scanCode == SonyKeys.HALF_SHUTTER) {
             shelfView.setLastInput("Half-shutter input received; focus is not connected");
-        } else if (scanCode == ScalarInput.ISV_KEY_S2 || keyCode == KeyEvent.KEYCODE_CAMERA) {
+        } else if (scanCode == SonyKeys.SHUTTER || keyCode == KeyEvent.KEYCODE_CAMERA) {
             shelfView.setLastInput("Shutter input received; capture is not connected");
         } else {
             shelfView.setLastInput("Key input: code " + keyCode + ", scan " + scanCode);
@@ -53,7 +52,7 @@ public final class MainActivity extends Activity {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (event.getScanCode() == ScalarInput.ISV_KEY_DELETE
+        if (event.getScanCode() == SonyKeys.DELETE
             || keyCode == KeyEvent.KEYCODE_BACK) {
             finish();
             return true;
