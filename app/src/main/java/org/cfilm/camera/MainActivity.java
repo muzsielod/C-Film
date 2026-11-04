@@ -33,16 +33,47 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         shelfState = new FilmShelfState();
         shelfView = new FilmShelfView(this, shelfState);
 
-        SurfaceView preview = new SurfaceView(this);
+        final SurfaceView preview = new SurfaceView(this);
         surfaceHolder = preview.getHolder();
         surfaceHolder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS);
         surfaceHolder.addCallback(this);
+        preview.setZOrderMediaOverlay(true);
 
-        FrameLayout root = new FrameLayout(this);
-        root.addView(preview, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        FrameLayout root = new FrameLayout(this) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                int width = MeasureSpec.getSize(widthMeasureSpec);
+                int height = MeasureSpec.getSize(heightMeasureSpec);
+                float scale = Math.min(width / 640.0f, height / 480.0f);
+                int previewWidth = Math.round(198.0f * scale);
+                int previewHeight = Math.round(104.0f * scale);
+                shelfView.measure(
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+                preview.measure(
+                    MeasureSpec.makeMeasureSpec(previewWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(previewHeight, MeasureSpec.EXACTLY));
+            }
+
+            @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                int width = right - left;
+                int height = bottom - top;
+                float scale = Math.min(width / 640.0f, height / 480.0f);
+                int offsetX = Math.round((width - 640.0f * scale) / 2.0f);
+                int offsetY = Math.round((height - 480.0f * scale) / 2.0f);
+                shelfView.layout(0, 0, width, height);
+                int previewLeft = offsetX + Math.round(402.0f * scale);
+                int previewTop = offsetY + Math.round(120.0f * scale);
+                preview.layout(previewLeft, previewTop,
+                    previewLeft + preview.getMeasuredWidth(),
+                    previewTop + preview.getMeasuredHeight());
+            }
+        };
         root.addView(shelfView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addView(preview, new FrameLayout.LayoutParams(1, 1));
         setContentView(root);
     }
 

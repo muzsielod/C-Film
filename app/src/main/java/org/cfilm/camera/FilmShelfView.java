@@ -76,20 +76,20 @@ final class FilmShelfView extends View {
         }
 
         paint.setColor(PANEL);
-        canvas.drawRoundRect(new RectF(394, 112, 608, 322), 8, 8, paint);
-        drawText(canvas, "ROLL", 412, 143, 13, MUTED, true);
+        canvas.drawRoundRect(new RectF(394, 112, 608, 344), 8, 8, paint);
+        paint.setColor(0xff080808);
+        canvas.drawRoundRect(new RectF(402, 120, 600, 224), 4, 4, paint);
+        drawText(canvas, "ROLL", 412, 246, 13, MUTED, true);
         drawText(canvas, state.isRollLoaded() ? "LOADED" : "EMPTY",
-            412, 177, 22, state.isRollLoaded() ? GREEN : TEXT, true);
+            412, 272, 19, state.isRollLoaded() ? GREEN : TEXT, true);
         drawText(canvas, state.isRollLoaded() ? state.getRollLook().name : "No look loaded",
-            412, 199, 12, TEXT, false);
+            412, 292, 11, TEXT, false);
         if (state.isRollLoaded()) {
             FilmLook look = state.getRollLook();
             drawText(canvas, "ISO " + look.iso + " / WB " + look.balanceKelvin + "K",
-                412, 222, 12, MUTED, false);
+                412, 312, 11, MUTED, false);
         }
-        drawText(canvas, "CameraEx capture when roll is loaded", 412, 256, 11, MUTED, false);
-        drawText(canvas, "Look not applied to photos yet", 412, 278, 11, MUTED, false);
-        drawText(canvas, "No exposure counter yet", 412, 299, 11, MUTED, false);
+        drawText(canvas, "S2 capture when roll is loaded", 412, 333, 10, MUTED, false);
 
         drawText(canvas, "CAMERA INPUT", 32, 354, 13, MUTED, true);
         drawText(canvas, lastInput, 32, 379, 13, TEXT, false);

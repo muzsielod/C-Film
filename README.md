@@ -27,11 +27,12 @@ profiles are not connected to a renderer or Sony camera picture-style controls y
 The Android app in `app/` is the first side-loadable C-Film adaptation slice. It draws a
 camera-sized film shelf backed by M-Film look definitions, lets the user navigate stocks and
 load/unload a demo roll, and reports Sony key scan events. Its layout uses a 640x480 design
-baseline so text remains legible on the camera's 4:3 display. After the preview surface is created,
-the app opens Sony CameraEx, starts preview, and releases the camera when the activity pauses. It
-uses S1_1 (scan 516) for autofocus and requests a still photo on S2 (scan 518) only while a demo
-roll is loaded. A loaded demo roll keeps the selected stock fixed until the roll is unloaded. The
-selected film look is not applied to captured photos, and exposures are not counted yet.
+baseline so text remains legible on the camera's 4:3 display. A visible preview inset is placed in
+the roll panel. After its surface is created, the app opens Sony CameraEx, starts preview, and
+releases the camera when the activity pauses. It uses S1_1 (scan 516) for autofocus and requests a
+still photo on S2 (scan 518) only while a demo roll is loaded. A loaded demo roll keeps the selected
+stock fixed until the roll is unloaded. The selected film look is not applied to captured photos,
+and exposures are not counted yet.
 
 On the ILCE-7, Sony scan code 517 is `ISV_KEY_S1_2`, the second half-press stage—not the full
 shutter. `ISV_KEY_S2` is scan code 518. S1_2 is reported separately and never triggers a photo.
@@ -79,9 +80,10 @@ Use the C-Film prototype as the first proof on this exact camera:
 
 1. The app installs and launches, and the full-screen film shelf is visible.
 2. Up/down moves between looks, Enter loads/unloads a demo roll, and the Delete key exits.
-3. Half-press and full shutter are reported distinctly as S1_1 (scan 516), S1_2 (scan 517), and S2
-   (scan 518). With a roll loaded, S1_1 requests autofocus and S2 requests a photo; verify the image
-   in camera playback and confirm that S1_2 alone never takes a photo.
+3. Confirm the preview inset shows a live image and the status says preview is ready. Load a roll,
+   then test S1_1 autofocus and S2 capture. Verify the image in camera playback and confirm that
+   S1_2 (scan 517) alone never takes a photo. If the preview inset stays black, report the exact
+   camera status shown below the shelf.
 
 If installation requires an unsupported firmware/service modification or the camera behaves
 unreliably, stop and reassess rather than risking the body. The user should decide whether to test
