@@ -37,7 +37,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         surfaceHolder = preview.getHolder();
         surfaceHolder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS);
         surfaceHolder.addCallback(this);
-        preview.setZOrderMediaOverlay(true);
+        preview.setZOrderOnTop(true);
 
         FrameLayout root = new FrameLayout(this) {
             @Override
