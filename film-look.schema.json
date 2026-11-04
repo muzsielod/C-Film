@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/muzsielod/C-Film/blob/main/film-look.schema.json",
+  "title": "C-Film look",
+  "description": "Camera-independent development adjustments. This describes parameters, not a film-stock recipe or rendering algorithm.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "version", "exposure", "saturation", "contrast"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "whiteBalanceKelvin": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 50000,
+      "description": "Optional target white-balance temperature in kelvin."
+    },
+    "exposure": {
+      "type": "number",
+      "minimum": -10,
+      "maximum": 10,
+      "description": "Exposure adjustment in EV."
+    },
+    "saturation": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "description": "Relative saturation; 1 leaves saturation unchanged."
+    },
+    "contrast": {
+      "$ref": "#/$defs/rgb"
+    },
+    "pivot": {
+      "$ref": "#/$defs/rgb",
+      "description": "Optional per-channel curve pivot adjustment in stops."
+    },
+    "blackPoint": {
+      "$ref": "#/$defs/rgb",
+      "description": "Optional per-channel black-point adjustment."
+    },
+    "whitePoint": {
+      "$ref": "#/$defs/rgb",
+      "description": "Optional per-channel white-point adjustment."
+    },
+    "monochromeMix": {
+      "type": "array",
+      "description": "Optional RGB weights for monochrome conversion; weights should total 1.",
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "grain": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Optional normalized grain amount."
+    },
+    "grainSizePixels": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Optional grain scale in image pixels."
+    },
+    "softnessPixels": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Optional blur/softness radius in image pixels."
+    },
+    "halation": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "Optional highlight halation strength."
+    },
+    "hueAdjustments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fromHue", "toHue", "amount", "saturationScale"],
+        "properties": {
+          "fromHue": {
+            "type": "string",
+            "enum": ["red", "orange", "yellow", "green", "cyan", "blue", "magenta"]
+          },
+          "toHue": {
+            "type": "string",
+            "enum": ["red", "orange", "yellow", "green", "cyan", "blue", "magenta"]
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "saturationScale": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 4
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "rgb": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -10,
+        "maximum": 10
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Red, green, and blue channel values in that order."
+    }
+  }
+}
