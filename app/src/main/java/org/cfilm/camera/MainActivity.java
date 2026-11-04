@@ -19,8 +19,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private SurfaceHolder surfaceHolder;
     private SonyCameraController cameraController;
     private boolean previewReady;
+    private boolean previewCallbackAttached;
     private boolean capturePressed;
     private boolean focusPressed;
+    private String previewFailure;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -34,7 +36,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         SurfaceView preview = new SurfaceView(this);
         surfaceHolder = preview.getHolder();
         surfaceHolder.setType(SurfaceHolder.SURFACE_TYPE_PUSH_BUFFERS);
-        surfaceHolder.addCallback(this);
 
         FrameLayout root = new FrameLayout(this);
         root.addView(preview, new FrameLayout.LayoutParams(
@@ -49,8 +50,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         super.onResume();
         try {
             cameraController = SonyCameraController.open();
-            shelfView.setLastInput("Camera ready; load a roll before taking a photo");
-            startPreviewIfReady();
+            shelfView.setLastInput("Camera opened; waiting for preview surface");
+            surfaceHolder.addCallback(this);
+            previewCallbackAttached = true;
+            if (surfaceHolder.getSurface().isValid()) {
+                startPreviewIfReady(surfaceHolder);
+            }
         } catch (SonyCameraController.CameraAccessException e) {
             cameraController = null;
             shelfView.setLastInput("Camera unavailable: " + e.getMessage());
@@ -77,6 +82,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         capturePressed = false;
         focusPressed = false;
         previewReady = false;
+        previewFailure = null;
+        if (previewCallbackAttached) {
+            surfaceHolder.removeCallback(this);
+            previewCallbackAttached = false;
+        }
         if (cameraController != null) {
             cameraController.close();
             cameraController = null;
@@ -144,13 +154,13 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
-        startPreviewIfReady();
+        startPreviewIfReady(holder);
     }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         if (cameraController != null) {
-            startPreviewIfReady();
+            startPreviewIfReady(holder);
         }
     }
 
@@ -167,26 +177,38 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private void startPreviewIfReady() {
-        if (cameraController == null || surfaceHolder == null
-            || !surfaceHolder.getSurface().isValid() || previewReady) {
+        startPreviewIfReady(surfaceHolder);
+    }
+
+    private void startPreviewIfReady(SurfaceHolder holder) {
+        if (cameraController == null || holder == null || !holder.getSurface().isValid()
+            || previewReady) {
             return;
         }
         try {
-            cameraController.startPreview(surfaceHolder);
+            cameraController.startPreview(holder);
             previewReady = true;
+            previewFailure = null;
             shelfView.setLastInput("Camera preview ready; load a roll to take photos");
         } catch (IOException e) {
-            shelfView.setLastInput("Camera preview failed: " + e.getMessage());
+            previewFailure = "Camera preview failed: " + e.getMessage();
+            shelfView.setLastInput(previewFailure);
             Log.e(TAG, "Unable to connect Sony camera preview surface", e);
         } catch (RuntimeException e) {
-            shelfView.setLastInput("Camera preview failed: " + e.getMessage());
+            previewFailure = "Camera preview failed: " + e.getMessage();
+            shelfView.setLastInput(previewFailure);
             Log.e(TAG, "Unable to start Sony camera preview", e);
         }
     }
 
     private void startFocus() {
+        if (!previewReady) {
+            startPreviewIfReady();
+        }
         if (cameraController == null || !previewReady) {
-            shelfView.setLastInput("S1_1 detected; camera preview is not ready");
+            shelfView.setLastInput(previewFailure == null
+                ? "S1_1 detected; waiting for camera preview"
+                : previewFailure);
             return;
         }
         try {
@@ -220,8 +242,13 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             shelfView.setLastInput("S2 detected; load a film roll before taking a photo");
             return;
         }
+        if (!previewReady) {
+            startPreviewIfReady();
+        }
         if (cameraController == null || !previewReady) {
-            shelfView.setLastInput("S2 detected; camera preview is not ready");
+            shelfView.setLastInput(previewFailure == null
+                ? "S2 detected; waiting for camera preview"
+                : previewFailure);
             return;
         }
         try {
