@@ -39,10 +39,12 @@ public final class MainActivity extends Activity {
             shelfView.stateChanged(shelfState.isRollLoaded()
                 ? "Roll loaded: " + shelfState.getSelectedLook().name
                 : "Roll unloaded");
-        } else if (scanCode == SonyKeys.HALF_SHUTTER) {
-            shelfView.setLastInput("Half-shutter input received; focus is not connected");
+        } else if (scanCode == SonyKeys.HALF_SHUTTER_FIRST_STAGE) {
+            shelfView.setLastInput("S1_1 (516): half-press detected; focus is not connected");
+        } else if (scanCode == SonyKeys.HALF_SHUTTER_SECOND_STAGE) {
+            shelfView.setLastInput("S1_2 (517): second half-press stage; full shutter is S2 (518)");
         } else if (scanCode == SonyKeys.SHUTTER || keyCode == KeyEvent.KEYCODE_CAMERA) {
-            shelfView.setLastInput("Shutter input received; capture is not connected");
+            shelfView.setLastInput("S2 (518): full shutter detected; capture is not connected");
         } else {
             shelfView.setLastInput("Key input: code " + keyCode + ", scan " + scanCode);
         }
