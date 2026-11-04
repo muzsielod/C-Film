@@ -27,13 +27,14 @@ profiles are not connected to a renderer or Sony camera picture-style controls y
 The Android app in `app/` is the first side-loadable C-Film adaptation slice. It draws a
 camera-sized film shelf backed by M-Film look definitions, lets the user navigate stocks and
 load/unload a demo roll, and reports Sony key scan events. Its layout uses a 640x480 design
-baseline so text remains legible on the camera's 4:3 display. It does not change camera settings,
-focus, take photos, count exposures, or develop RAW files yet. A loaded demo roll keeps the
-selected stock fixed until the roll is unloaded.
+baseline so text remains legible on the camera's 4:3 display. Sony CameraEx is opened while the
+activity is visible and released when it pauses. The app starts a camera preview, uses S1_1 (scan
+516) for autofocus, and requests a still photo on S2 (scan 518) only while a demo roll is loaded.
+A loaded demo roll keeps the selected stock fixed until the roll is unloaded. The selected film
+look is not applied to captured photos, and exposures are not counted yet.
 
 On the ILCE-7, Sony scan code 517 is `ISV_KEY_S1_2`, the second half-press stage—not the full
-shutter. `ISV_KEY_S2` is scan code 518. The app reports these stages separately; neither currently
-triggers a photo.
+shutter. `ISV_KEY_S2` is scan code 518. S1_2 is reported separately and never triggers a photo.
 
 The app targets Android API 10 (Android 2.3.3) to match the camera-app environment described by
 OpenMemories. The project uses Android Gradle Plugin 3.2.1, Gradle 4.6, Java 8, Android SDK 28, and
@@ -79,13 +80,13 @@ Use the C-Film prototype as the first proof on this exact camera:
 1. The app installs and launches, and the full-screen film shelf is visible.
 2. Up/down moves between looks, Enter loads/unloads a demo roll, and the Delete key exits.
 3. Half-press and full shutter are reported distinctly as S1_1 (scan 516), S1_2 (scan 517), and S2
-   (scan 518); no photo is taken by this prototype.
+   (scan 518). With a roll loaded, S1_1 requests autofocus and S2 requests a photo; verify the image
+   in camera playback and confirm that S1_2 alone never takes a photo.
 
-Only proceed to shutter integration and real roll accounting after these checks pass. If installation
-requires an unsupported firmware/service modification or the camera behaves unreliably, stop and
-reassess rather than risking the body. The user should decide whether to test any community app
-installer on their camera; this repository does not include installation or firmware-modification
-commands.
+If installation requires an unsupported firmware/service modification or the camera behaves
+unreliably, stop and reassess rather than risking the body. The user should decide whether to test
+any community app installer on their camera; this repository does not include installation or
+firmware-modification commands.
 
 ## Adaptation steps
 

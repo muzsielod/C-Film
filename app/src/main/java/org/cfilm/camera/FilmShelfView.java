@@ -87,15 +87,15 @@ final class FilmShelfView extends View {
             drawText(canvas, "ISO " + look.iso + " / WB " + look.balanceKelvin + "K",
                 412, 222, 12, MUTED, false);
         }
-        drawText(canvas, "Exposure counter: not connected", 412, 256, 11, MUTED, false);
+        drawText(canvas, "CameraEx capture when roll is loaded", 412, 256, 11, MUTED, false);
         drawText(canvas, "Look not applied to photos yet", 412, 278, 11, MUTED, false);
-        drawText(canvas, "Capture is not connected", 412, 299, 11, MUTED, false);
+        drawText(canvas, "No exposure counter yet", 412, 299, 11, MUTED, false);
 
         drawText(canvas, "CAMERA INPUT", 32, 354, 13, MUTED, true);
         drawText(canvas, lastInput, 32, 379, 13, TEXT, false);
         drawText(canvas, "UP / DOWN  SELECT LOOK        ENTER  LOAD / UNLOAD",
             32, 421, 12, TEXT, true);
-        drawText(canvas, "S1_1 / S1_2 / S2  INPUT TEST ONLY        DELETE  EXIT",
+        drawText(canvas, "S1_1 FOCUS   S2 CAPTURE   DELETE EXIT",
             32, 451, 12, MUTED, false);
 
         canvas.restore();
