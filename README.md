@@ -17,29 +17,77 @@ cannot be used on Sony as-is and need Sony-specific replacements. M-Film's deskt
 Darkrooms, is a separate closed-source product and is not covered by the camera-side GPL license;
 its code is not included here.
 
-The current [`film-look.schema.json`](film-look.schema.json) is a small, camera-independent sketch
-of look parameters. It is not yet a port of M-Film code, a film-stock recipe, a renderer, or a
-working camera application.
+The camera-independent look parameter groups in `film-look.schema.json` and `FilmLook.java` adapt
+M-Film's camera-side film model. `FilmCatalog.java` carries three GPL-2.0-only M-Film film-look
+definitions translated to Java; its header and `THIRD_PARTY.md` record the source and changes. The
+profiles are not connected to a renderer or Sony camera picture-style controls yet.
 
-## First target and feasibility gate
+## Current app slice
+
+The Android app in `app/` is the first side-loadable C-Film adaptation slice. It draws a
+camera-sized film shelf backed by M-Film look definitions, lets the user navigate stocks and
+load/unload a demo roll, and reports Sony key scan events. It does not change camera settings,
+focus, take photos, count exposures, or develop RAW files yet. A loaded demo roll keeps the
+selected stock fixed until the roll is unloaded.
+
+The app targets Android API 10 (Android 2.3.3) to match the camera-app environment described by
+OpenMemories. The project uses Android Gradle Plugin 3.2.1, Gradle 4.6, Java 8, Android SDK 28, and
+Build Tools 28.0.3. With those tools installed, build the debug APK with:
+
+```text
+gradle :app:assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The target-device test is still
+required; emulator success cannot establish that the ILCE-7 forwards its physical keys correctly.
+GitHub Actions runs the unit tests and build, then publishes this debug APK as the
+`c-film-debug-apk` artifact for download from the workflow run.
+
+## First target and feasibility
 
 The first test body is the original Sony α7 (`ILCE-7`). The supplied RAW identifies the camera's
 software field as `ILCE-7 v3.20`; this is file metadata, not independent confirmation that v3.20 is
 the latest available firmware.
 
-Before porting M-Film's UI or shooting workflow, establish a supported way to install and run
-third-party code on this camera and verify that it can access the required screen, controls,
-capture events, and image/roll storage. If the camera does not expose those capabilities, stop and
-document the platform limitation before designing around unsupported firmware behavior.
+An initial feasibility check found a community route for on-camera apps:
+
+- The [OpenMemories supported-device list](https://github.com/ma1co/fwtool.py/blob/master/devices.yml)
+  contains `ILCE-7` and marks camera-app support (`apps: 2.3`).
+- [Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE) describes installing custom Android apps
+  on supported cameras. It also warns that the project is experimental, reverse engineered, and
+  could harm the camera.
+- [OpenMemories: Framework](https://github.com/ma1co/OpenMemories-Framework) provides wrappers for
+  Sony camera APIs and says apps need Android 2.3.7 compatibility. Its framework is MIT-licensed.
+- The [PMCADemo](https://github.com/ma1co/PMCADemo) documents on-camera live view, key-event
+  handling, half/full-shutter capture, and browsing images on the SD card. This is evidence that
+  the core interactions may be available, not proof they work on this exact body and firmware.
+
+This makes an on-camera C-Film app plausible, but not yet verified on the user's ILCE-7 running
+firmware 3.20. The route is community-developed and unsupported by Sony; it is not equivalent to
+an official Sony SDK. Keep C-Film in the Android-app layer and do not depend on firmware changes,
+service shells, or boot-time hooks.
+
+### First on-camera proof
+
+Use the C-Film prototype as the first proof on this exact camera:
+
+1. The app installs and launches, and the full-screen film shelf is visible.
+2. Up/down moves between looks, Enter loads/unloads a demo roll, and the Delete key exits.
+3. Half-press and shutter presses are reported as input events; no photo is taken by this prototype.
+
+Only proceed to shutter integration and real roll accounting after these checks pass. If installation
+requires an unsupported firmware/service modification or the camera behaves unreliably, stop and
+reassess rather than risking the body. The user should decide whether to test any community app
+installer on their camera; this repository does not include installation or firmware-modification
+commands.
 
 ## Adaptation steps
 
-1. Verify the on-camera application/development interface and its capabilities on the ILCE-7.
-2. Map M-Film modules into reusable workflow/look/UI components and Canon/Magic Lantern-specific
+1. Map M-Film modules into reusable workflow/look/UI components and Canon/Magic Lantern-specific
    adapter code; preserve upstream copyright and license notices in any adapted files.
-3. Implement a minimal on-camera vertical slice: choose a film look, load a roll, capture and track
+2. Implement a minimal on-camera vertical slice: choose a film look, load a roll, capture and track
    frames, and show roll status using Sony-supported interfaces.
-4. Add development only after the capture workflow works and the target camera's RAW format and
+3. Add development only after the capture workflow works and the target camera's RAW format and
    processing capabilities are verified.
 
 No third-party film LUTs, film-stock settings, photographs, or camera firmware are included.
