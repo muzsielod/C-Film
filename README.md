@@ -17,9 +17,31 @@ cannot be used on Sony as-is and need Sony-specific replacements. M-Film's deskt
 Darkrooms, is a separate closed-source product and is not covered by the camera-side GPL license;
 its code is not included here.
 
-The current [`film-look.schema.json`](film-look.schema.json) is a small, camera-independent sketch
-of look parameters. It is not yet a port of M-Film code, a film-stock recipe, a renderer, or a
-working camera application.
+The camera-independent look parameter groups in `film-look.schema.json` and `FilmLook.java` adapt
+M-Film's camera-side film model. `FilmCatalog.java` carries three GPL-2.0-only M-Film film-look
+definitions translated to Java; its header and `THIRD_PARTY.md` record the source and changes. The
+profiles are not connected to a renderer or Sony camera picture-style controls yet.
+
+## Current app slice
+
+The Android app in `app/` is the first side-loadable C-Film adaptation slice. It draws a
+camera-sized film shelf backed by M-Film look definitions, lets the user navigate stocks and
+load/unload a demo roll, and reports Sony key scan events. It does not change camera settings,
+focus, take photos, count exposures, or develop RAW files yet. A loaded demo roll keeps the
+selected stock fixed until the roll is unloaded.
+
+The app targets Android API 10 (Android 2.3.3) to match the camera-app environment described by
+OpenMemories. The project uses Android Gradle Plugin 3.2.1, Gradle 4.6, Java 8, Android SDK 28, and
+Build Tools 28.0.3. With those tools installed, build the debug APK with:
+
+```text
+gradle :app:assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The target-device test is still
+required; emulator success cannot establish that the ILCE-7 forwards its physical keys correctly.
+GitHub Actions runs the unit tests and build, then publishes this debug APK as the
+`c-film-debug-apk` artifact for download from the workflow run.
 
 ## First target and feasibility
 
@@ -47,18 +69,17 @@ service shells, or boot-time hooks.
 
 ### First on-camera proof
 
-Before adapting M-Film, build or use a minimal app based on the PMCADemo/OpenMemories approach and
-verify, on this exact camera:
+Use the C-Film prototype as the first proof on this exact camera:
 
-1. The app can be installed and launched, and a simple full-screen screen is visible.
-2. The app receives the intended navigation keys and can leave cleanly.
-3. Live view and half/full-shutter capture work, and a captured image is saved to the card.
-4. The app can enumerate recent images and persist a tiny roll-state file on the card.
+1. The app installs and launches, and the full-screen film shelf is visible.
+2. Up/down moves between looks, Enter loads/unloads a demo roll, and the Delete key exits.
+3. Half-press and shutter presses are reported as input events; no photo is taken by this prototype.
 
-Only proceed to the film picker and roll workflow after these checks pass. If installation requires
-an unsupported firmware/service modification or the camera behaves unreliably, stop and reassess
-rather than risking the body. The user should decide whether to test any community app installer
-on their camera; this repository does not include installation or firmware-modification commands.
+Only proceed to shutter integration and real roll accounting after these checks pass. If installation
+requires an unsupported firmware/service modification or the camera behaves unreliably, stop and
+reassess rather than risking the body. The user should decide whether to test any community app
+installer on their camera; this repository does not include installation or firmware-modification
+commands.
 
 ## Adaptation steps
 
