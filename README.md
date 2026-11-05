@@ -29,10 +29,12 @@ camera-sized film shelf backed by M-Film look definitions, lets the user navigat
 load/unload a demo roll, and reports Sony key scan events. Its layout uses a 640x480 design
 baseline so text remains legible on the camera's 4:3 display. A full-screen preview surface follows
 the Sony PMCADemo layout pattern, with the film shelf drawn as a translucent overlay. The app sends
-the camera-app registration broadcast and selects the framebuffer mode used by PMCADemo before
-opening CameraEx. The UI distinguishes the preview API starting from receiving actual preview
-frames. It uses S1_1 (scan 516) for autofocus and requests a still photo on S2 (scan 518) only while
-a demo roll is loaded. Camera status is shown separately from key events. A loaded demo roll keeps
+the camera-app registration broadcast, opens CameraEx on resume, and attaches the preview-surface
+callback after camera initialization, following PMCADemo's lifecycle. It selects the framebuffer
+mode used by PMCADemo. The UI distinguishes surface readiness, preview startup, and receiving actual
+preview frames. It uses S1_1 (scan 516) for autofocus and requests a still photo on S2 (scan 518)
+only while a demo roll is loaded. Camera status is shown separately from key events. A loaded demo
+roll keeps
 the selected stock fixed until the roll is unloaded. The selected film look is not applied to
 captured photos, and exposures are not counted yet.
 
