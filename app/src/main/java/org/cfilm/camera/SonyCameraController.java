@@ -5,8 +5,10 @@ import android.util.Log;
 import android.view.SurfaceHolder;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 
 final class SonyCameraController {
     private static final String TAG = "C-Film";
@@ -91,29 +93,45 @@ final class SonyCameraController {
         camera.autoFocus(null);
     }
 
+    String getFocusMode() {
+        return camera.getParameters().getFocusMode();
+    }
+
     void endFocus() {
         camera.cancelAutoFocus();
     }
 
-    void capture(final CaptureListener listener) {
-        camera.takePicture(null, null, new Camera.PictureCallback() {
-            @Override
-            public void onPictureTaken(byte[] data, Camera camera) {
-                listener.onPictureTaken(data);
-                try {
-                    camera.startPreview();
-                    listener.onPreviewRestarted();
-                } catch (RuntimeException e) {
-                    listener.onPreviewRestartFailed(e);
-                }
-            }
-        });
+    void startDirectShutter() throws CameraAccessException {
+        invokeCameraEx("startDirectShutter", new Class<?>[0], new Object[0],
+            "Sony direct shutter could not be started");
     }
 
-    interface CaptureListener {
-        void onPictureTaken(byte[] data);
-        void onPreviewRestarted();
-        void onPreviewRestartFailed(RuntimeException error);
+    void stopDirectShutter(final DirectShutterListener listener) throws CameraAccessException {
+        final Class<?> callbackType;
+        try {
+            callbackType = Class.forName(
+                "com.sony.scalar.hardware.CameraEx$DirectShutterStoppedCallback");
+        } catch (ClassNotFoundException e) {
+            throw new CameraAccessException(
+                "Sony direct shutter stop callback is unavailable", e);
+        }
+
+        Object callback = Proxy.newProxyInstance(callbackType.getClassLoader(),
+            new Class<?>[] { callbackType }, new InvocationHandler() {
+                @Override
+                public Object invoke(Object proxy, Method method, Object[] arguments) {
+                    if ("onShutterStopped".equals(method.getName())) {
+                        listener.onStopped();
+                    }
+                    return null;
+                }
+            });
+        invokeCameraEx("stopDirectShutter", new Class<?>[] { callbackType },
+            new Object[] { callback }, "Sony direct shutter could not be stopped");
+    }
+
+    interface DirectShutterListener {
+        void onStopped();
     }
 
     void close() {
@@ -132,6 +150,19 @@ final class SonyCameraController {
         } catch (InvocationTargetException e) {
             Log.e(TAG, "Sony CameraEx failed to release the camera", e.getCause());
             camera.release();
+        }
+    }
+
+    private void invokeCameraEx(String methodName, Class<?>[] parameterTypes, Object[] arguments,
+                                String errorMessage) throws CameraAccessException {
+        try {
+            cameraExType.getMethod(methodName, parameterTypes).invoke(cameraEx, arguments);
+        } catch (NoSuchMethodException e) {
+            throw new CameraAccessException(errorMessage + ": API is unavailable", e);
+        } catch (IllegalAccessException e) {
+            throw new CameraAccessException(errorMessage + ": cannot access API", e);
+        } catch (InvocationTargetException e) {
+            throw fromInvocation(errorMessage, e);
         }
     }
 
