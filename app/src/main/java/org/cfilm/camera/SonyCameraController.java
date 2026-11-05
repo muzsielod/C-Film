@@ -12,6 +12,7 @@ import java.lang.reflect.Proxy;
 
 final class SonyCameraController {
     private static final String TAG = "C-Film";
+    static final int SHUTTER_STATUS_OK = 0;
     private static final String CAMERA_EX_CLASS = "com.sony.scalar.hardware.CameraEx";
     private static final String OPEN_OPTIONS_CLASS =
         "com.sony.scalar.hardware.CameraEx$OpenOptions";
@@ -101,9 +102,51 @@ final class SonyCameraController {
         camera.cancelAutoFocus();
     }
 
-    void startDirectShutter() throws CameraAccessException {
+    boolean startDirectShutter(final ShutterListener listener) throws CameraAccessException {
+        final Class<?> callbackType;
+        try {
+            callbackType = Class.forName("com.sony.scalar.hardware.CameraEx$ShutterListener");
+        } catch (ClassNotFoundException e) {
+            Log.w(TAG, "Sony shutter status callback is unavailable", e);
+            invokeCameraEx("startDirectShutter", new Class<?>[0], new Object[0],
+                "Sony direct shutter could not be started");
+            return false;
+        }
+
+        Object callback = Proxy.newProxyInstance(callbackType.getClassLoader(),
+            new Class<?>[] { callbackType }, new InvocationHandler() {
+                @Override
+                public Object invoke(Object proxy, Method method, Object[] arguments) {
+                    if (method.getDeclaringClass() == Object.class) {
+                        if ("hashCode".equals(method.getName())) {
+                            return Integer.valueOf(System.identityHashCode(proxy));
+                        }
+                        if ("equals".equals(method.getName())) {
+                            return Boolean.valueOf(arguments != null && arguments.length > 0
+                                && proxy == arguments[0]);
+                        }
+                        if ("toString".equals(method.getName())) {
+                            return "C-Film shutter listener";
+                        }
+                    }
+                    if ("onShutter".equals(method.getName()) && arguments != null
+                        && arguments.length > 0 && arguments[0] instanceof Integer) {
+                        listener.onShutter(((Integer) arguments[0]).intValue());
+                    }
+                    return null;
+                }
+            });
+        boolean listenerRegistered = true;
+        try {
+            invokeCameraEx("setShutterListener", new Class<?>[] { callbackType },
+                new Object[] { callback }, "Sony shutter status listener could not be registered");
+        } catch (CameraAccessException e) {
+            Log.w(TAG, "Shutter status tracking unavailable; keeping native shutter enabled", e);
+            listenerRegistered = false;
+        }
         invokeCameraEx("startDirectShutter", new Class<?>[0], new Object[0],
             "Sony direct shutter could not be started");
+        return listenerRegistered;
     }
 
     void stopDirectShutter(final DirectShutterListener listener) throws CameraAccessException {
@@ -132,6 +175,10 @@ final class SonyCameraController {
 
     interface DirectShutterListener {
         void onStopped();
+    }
+
+    interface ShutterListener {
+        void onShutter(int status);
     }
 
     void close() {

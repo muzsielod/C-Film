@@ -20,6 +20,7 @@ final class FilmShelfView extends View {
     private final FilmShelfState state;
     private String lastInput = "Waiting for camera keys";
     private String cameraStatus = "Waiting for preview surface";
+    private boolean exposureTrackingAvailable;
 
     FilmShelfView(Context context, FilmShelfState state) {
         super(context);
@@ -34,6 +35,11 @@ final class FilmShelfView extends View {
 
     void setCameraStatus(String status) {
         cameraStatus = status;
+        invalidate();
+    }
+
+    void setExposureTrackingAvailable(boolean available) {
+        exposureTrackingAvailable = available;
         invalidate();
     }
 
@@ -94,7 +100,11 @@ final class FilmShelfView extends View {
             drawText(canvas, "ISO " + look.iso + " / WB " + look.balanceKelvin + "K",
                 412, 312, 11, MUTED, false);
         }
-        drawText(canvas, "S2 capture when roll is loaded", 412, 333, 10, MUTED, false);
+        String frameCount = exposureTrackingAvailable
+            ? "FRAMES " + state.getExposureCount()
+            : "FRAMES ?";
+        drawText(canvas, state.isRollLoaded() ? frameCount : "LOAD ROLL TO ENABLE S2",
+            412, 333, 10, MUTED, true);
 
         drawText(canvas, "CAMERA STATUS", 32, 354, 13, MUTED, true);
         drawText(canvas, cameraStatus, 32, 379, 13, TEXT, false);

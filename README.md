@@ -36,9 +36,11 @@ preview frames. It uses S1_1 (scan 516) for autofocus when the camera focus mode
 a demo roll is loaded, the app enables Sony's `CameraEx.startDirectShutter()` so the camera itself
 owns and saves physical shutter captures while the app is in front; it disables direct shutter
 when the roll is unloaded. The app does not issue a competing Android `takePicture()` call. Camera
-status is shown separately from key events. A loaded demo roll keeps the selected stock fixed until
-the roll is unloaded. The selected film look is not applied to captured photos, and exposures are
-not counted yet.
+status is shown separately from key events. The frame count increments only when Sony reports a
+successful shutter (`STATUS_OK`) and resets when the demo roll is unloaded. If the camera does not
+provide shutter status callbacks, the count is shown as unknown without disabling capture. A loaded
+demo roll keeps the selected stock fixed until the roll is unloaded. The selected film look is not
+applied to captured photos.
 
 On the ILCE-7, Sony scan code 517 is `ISV_KEY_S1_2`, the second half-press stage—not the full
 shutter. `ISV_KEY_S2` is scan code 518. S1_2 is reported separately and never triggers a photo.

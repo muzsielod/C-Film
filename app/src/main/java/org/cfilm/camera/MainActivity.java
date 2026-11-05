@@ -99,6 +99,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         previewReady = false;
         surfaceAvailable = false;
         previewFrameReceived = false;
+        shelfView.setExposureTrackingAvailable(false);
         previewHandler.removeCallbacks(previewFrameTimeout);
         previewFailure = null;
         setSonyPreviewColorDepth();
@@ -132,6 +133,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 shelfView.setLastInput("Release the shutter before changing the roll");
             } else {
                 shelfState.toggleRoll();
+                if (!shelfState.isRollLoaded()) {
+                    shelfView.setExposureTrackingAvailable(false);
+                }
                 shelfView.setLastInput(shelfState.isRollLoaded()
                     ? "Roll loaded: " + shelfState.getSelectedLook().name
                     : "Roll unloaded");
@@ -281,10 +285,32 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 return;
             }
             try {
-                cameraController.startDirectShutter();
+                boolean trackingAvailable = cameraController.startDirectShutter(
+                    new SonyCameraController.ShutterListener() {
+                        @Override
+                        public void onShutter(final int status) {
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (status == SonyCameraController.SHUTTER_STATUS_OK) {
+                                        if (shelfState.recordExposure()) {
+                                            shelfView.setLastInput("Exposure "
+                                                + shelfState.getExposureCount() + " recorded");
+                                        }
+                                    } else {
+                                        shelfView.setLastInput("Camera shutter reported status "
+                                            + status + "; frame not counted");
+                                    }
+                                }
+                            });
+                        }
+                    });
                 directShutterStarted = true;
+                shelfView.setExposureTrackingAvailable(trackingAvailable);
                 previewFailure = null;
-                shelfView.setCameraStatus("Film loaded; Sony direct shutter active");
+                shelfView.setCameraStatus(trackingAvailable
+                    ? "Film loaded; Sony direct shutter active"
+                    : "Shutter active; camera status callback unavailable");
             } catch (SonyCameraController.CameraAccessException e) {
                 previewFailure = "Sony shutter unavailable: " + e.getMessage();
                 shelfView.setCameraStatus(previewFailure);
