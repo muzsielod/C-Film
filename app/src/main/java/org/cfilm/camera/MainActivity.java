@@ -1,7 +1,9 @@
 package org.cfilm.camera;
 
 import android.app.Activity;
+import android.hardware.Camera;
 import android.os.Bundle;
+import android.os.Handler;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.SurfaceHolder;
@@ -19,10 +21,25 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private SurfaceHolder surfaceHolder;
     private SonyCameraController cameraController;
     private boolean previewReady;
-    private boolean previewCallbackAttached;
+    private boolean activityResumed;
+    private boolean surfaceCallbackAttached;
+    private boolean surfaceAvailable;
     private boolean capturePressed;
+    private boolean directShutterStarted;
+    private boolean directShutterStopping;
     private boolean focusPressed;
+    private volatile boolean previewFrameReceived;
     private String previewFailure;
+    private final Handler previewHandler = new Handler();
+    private final Runnable previewFrameTimeout = new Runnable() {
+        @Override
+        public void run() {
+            if (activityResumed && previewReady && !previewFrameReceived) {
+                shelfView.setCameraStatus("Preview started, but no live frames arrived");
+                Log.e(TAG, "Camera.startPreview returned, but no preview frames arrived");
+            }
+        }
+    };
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -48,30 +65,25 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override
     protected void onResume() {
         super.onResume();
+        activityResumed = true;
+        notifySonyCameraApp();
+        setSonyPreviewColorDepth();
+        shelfView.setCameraStatus("Opening Sony camera");
         try {
             cameraController = SonyCameraController.open();
-            shelfView.setLastInput("Camera opened; waiting for preview surface");
-            surfaceHolder.addCallback(this);
-            previewCallbackAttached = true;
-            if (surfaceHolder.getSurface().isValid()) {
-                startPreviewIfReady(surfaceHolder);
-            }
+            shelfView.setCameraStatus("Camera opened; waiting for preview surface");
         } catch (SonyCameraController.CameraAccessException e) {
-            cameraController = null;
-            shelfView.setLastInput("Camera unavailable: " + e.getMessage());
+            previewFailure = "Camera unavailable: " + e.getMessage();
+            shelfView.setCameraStatus(previewFailure);
             Log.e(TAG, "Unable to initialize Sony camera", e);
+            return;
         }
+        surfaceHolder.addCallback(this);
+        surfaceCallbackAttached = true;
     }
 
     @Override
     protected void onPause() {
-        if (capturePressed && cameraController != null) {
-            try {
-                cameraController.cancelCapture();
-            } catch (SonyCameraController.CameraAccessException e) {
-                Log.e(TAG, "Unable to cancel Sony shutter while pausing", e);
-            }
-        }
         if (focusPressed && cameraController != null) {
             try {
                 cameraController.endFocus();
@@ -79,13 +91,21 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 Log.e(TAG, "Unable to cancel Sony autofocus while pausing", e);
             }
         }
+        activityResumed = false;
         capturePressed = false;
+        directShutterStarted = false;
+        directShutterStopping = false;
         focusPressed = false;
         previewReady = false;
+        surfaceAvailable = false;
+        previewFrameReceived = false;
+        shelfView.setExposureTrackingAvailable(false);
+        previewHandler.removeCallbacks(previewFrameTimeout);
         previewFailure = null;
-        if (previewCallbackAttached) {
+        setSonyPreviewColorDepth();
+        if (surfaceCallbackAttached) {
             surfaceHolder.removeCallback(this);
-            previewCallbackAttached = false;
+            surfaceCallbackAttached = false;
         }
         if (cameraController != null) {
             cameraController.close();
@@ -113,9 +133,13 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 shelfView.setLastInput("Release the shutter before changing the roll");
             } else {
                 shelfState.toggleRoll();
-                shelfView.stateChanged(shelfState.isRollLoaded()
+                if (!shelfState.isRollLoaded()) {
+                    shelfView.setExposureTrackingAvailable(false);
+                }
+                shelfView.setLastInput(shelfState.isRollLoaded()
                     ? "Roll loaded: " + shelfState.getSelectedLook().name
                     : "Roll unloaded");
+                updateDirectShutter();
             }
         } else if (scanCode == SonyKeys.HALF_SHUTTER_FIRST_STAGE) {
             startFocus();
@@ -154,21 +178,30 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
-        startPreviewIfReady(holder);
+        surfaceAvailable = true;
+        shelfView.setCameraStatus("Preview surface created; connecting camera");
+        openCameraAndStartPreview(holder);
     }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        if (cameraController != null) {
-            startPreviewIfReady(holder);
+        surfaceAvailable = true;
+        if (!previewReady) {
+            shelfView.setCameraStatus("Preview surface changed: " + width + "x" + height);
         }
+        openCameraAndStartPreview(holder);
     }
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
+        surfaceAvailable = false;
         previewReady = false;
+        previewFrameReceived = false;
+        previewHandler.removeCallbacks(previewFrameTimeout);
+        shelfView.setCameraStatus("Preview surface destroyed");
         if (cameraController != null) {
             try {
+                cameraController.setPreviewFrameCallback(null);
                 cameraController.stopPreview();
             } catch (RuntimeException e) {
                 Log.e(TAG, "Unable to stop Sony camera preview", e);
@@ -176,34 +209,178 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         }
     }
 
-    private void startPreviewIfReady() {
-        startPreviewIfReady(surfaceHolder);
-    }
-
-    private void startPreviewIfReady(SurfaceHolder holder) {
-        if (cameraController == null || holder == null || !holder.getSurface().isValid()
-            || previewReady) {
+    private void openCameraAndStartPreview(SurfaceHolder holder) {
+        if (!activityResumed) {
+            return;
+        }
+        if (!surfaceAvailable) {
+            shelfView.setCameraStatus("Waiting for preview surface-created callback");
+            return;
+        }
+        if (holder == null) {
+            shelfView.setCameraStatus("Preview surface callback returned no surface");
+            return;
+        }
+        android.graphics.Rect surfaceFrame = holder.getSurfaceFrame();
+        if (surfaceFrame.width() <= 1 || surfaceFrame.height() <= 1) {
+            shelfView.setCameraStatus("Preview surface is too small; waiting for layout");
+            return;
+        }
+        shelfView.setCameraStatus("Preview surface ready: "
+            + surfaceFrame.width() + "x" + surfaceFrame.height());
+        if (cameraController == null) {
+            previewFailure = "Camera is not open";
+            shelfView.setCameraStatus(previewFailure);
+            return;
+        }
+        if (previewReady) {
             return;
         }
         try {
-            cameraController.startPreview(holder);
+            previewFrameReceived = false;
+            cameraController.startPreview(holder, new Camera.PreviewCallback() {
+                @Override
+                public void onPreviewFrame(byte[] data, Camera camera) {
+                    if (previewFrameReceived) {
+                        return;
+                    }
+                    previewFrameReceived = true;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            previewHandler.removeCallbacks(previewFrameTimeout);
+                            if (activityResumed) {
+                                shelfView.setCameraStatus(directShutterStarted
+                                    ? "Live frames received; Sony shutter active"
+                                    : "Live frames received; load a roll to enable shutter");
+                            }
+                        }
+                    });
+                }
+            });
             previewReady = true;
             previewFailure = null;
-            shelfView.setLastInput("Camera preview ready; load a roll to take photos");
+            updateDirectShutter();
+            if (!shelfState.isRollLoaded()) {
+                shelfView.setCameraStatus("Preview ready; load a roll to enable shutter");
+            }
+            previewHandler.postDelayed(previewFrameTimeout, 5000L);
         } catch (IOException e) {
             previewFailure = "Camera preview failed: " + e.getMessage();
-            shelfView.setLastInput(previewFailure);
+            shelfView.setCameraStatus(previewFailure);
             Log.e(TAG, "Unable to connect Sony camera preview surface", e);
         } catch (RuntimeException e) {
             previewFailure = "Camera preview failed: " + e.getMessage();
-            shelfView.setLastInput(previewFailure);
+            shelfView.setCameraStatus(previewFailure);
             Log.e(TAG, "Unable to start Sony camera preview", e);
+        }
+    }
+
+    private void updateDirectShutter() {
+        if (cameraController == null || !previewReady || directShutterStopping) {
+            return;
+        }
+        if (shelfState.isRollLoaded()) {
+            if (directShutterStarted) {
+                return;
+            }
+            try {
+                boolean trackingAvailable = cameraController.startDirectShutter(
+                    new SonyCameraController.ShutterListener() {
+                        @Override
+                        public void onShutter(final int status) {
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (status == SonyCameraController.SHUTTER_STATUS_OK) {
+                                        if (shelfState.recordExposure()) {
+                                            shelfView.setLastInput("Exposure "
+                                                + shelfState.getExposureCount() + " recorded");
+                                        }
+                                    } else {
+                                        shelfView.setLastInput("Camera shutter reported status "
+                                            + status + "; frame not counted");
+                                    }
+                                }
+                            });
+                        }
+                    });
+                directShutterStarted = true;
+                shelfView.setExposureTrackingAvailable(trackingAvailable);
+                previewFailure = null;
+                shelfView.setCameraStatus(trackingAvailable
+                    ? "Film loaded; Sony direct shutter active"
+                    : "Shutter active; camera status callback unavailable");
+            } catch (SonyCameraController.CameraAccessException e) {
+                previewFailure = "Sony shutter unavailable: " + e.getMessage();
+                shelfView.setCameraStatus(previewFailure);
+                Log.e(TAG, "Unable to enable Sony direct shutter", e);
+            }
+            return;
+        }
+
+        if (!directShutterStarted) {
+            return;
+        }
+        directShutterStopping = true;
+        try {
+            cameraController.stopDirectShutter(new SonyCameraController.DirectShutterListener() {
+                @Override
+                public void onStopped() {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            directShutterStarted = false;
+                            directShutterStopping = false;
+                            if (shelfState.isRollLoaded()) {
+                                updateDirectShutter();
+                            } else if (activityResumed) {
+                                shelfView.setCameraStatus("Roll unloaded; Sony shutter disabled");
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (SonyCameraController.CameraAccessException e) {
+            directShutterStopping = false;
+            previewFailure = "Sony shutter could not be disabled: " + e.getMessage();
+            shelfView.setCameraStatus(previewFailure);
+            Log.e(TAG, "Unable to disable Sony direct shutter", e);
+        }
+    }
+
+    private void notifySonyCameraApp() {
+        android.content.Intent intent =
+            new android.content.Intent("com.android.server.DAConnectionManagerService.AppInfoReceive");
+        intent.putExtra("package_name", getComponentName().getPackageName());
+        intent.putExtra("class_name", getComponentName().getClassName());
+        sendBroadcast(intent);
+    }
+
+    private void setSonyPreviewColorDepth() {
+        try {
+            Class<?> framebufferType = Class.forName(
+                "com.sony.scalar.sysutil.didep.Gpelibrary$GS_FRAMEBUFFER_TYPE");
+            Object rgba4444 = framebufferType.getField("RGBA4444").get(null);
+            Class<?> gpeLibrary = Class.forName("com.sony.scalar.sysutil.didep.Gpelibrary");
+            gpeLibrary.getMethod("changeFrameBufferPixel", framebufferType)
+                .invoke(null, rgba4444);
+        } catch (ClassNotFoundException e) {
+            Log.w(TAG, "Sony display API is unavailable", e);
+        } catch (NoSuchFieldException e) {
+            Log.e(TAG, "Sony RGBA4444 display mode is unavailable", e);
+        } catch (NoSuchMethodException e) {
+            Log.e(TAG, "Sony framebuffer color-depth API is unavailable", e);
+        } catch (IllegalAccessException e) {
+            Log.e(TAG, "Cannot access Sony framebuffer color-depth API", e);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            Log.e(TAG, "Unable to set Sony framebuffer color depth", e.getCause());
         }
     }
 
     private void startFocus() {
         if (!previewReady) {
-            startPreviewIfReady();
+            openCameraAndStartPreview(surfaceHolder);
         }
         if (cameraController == null || !previewReady) {
             shelfView.setLastInput(previewFailure == null
@@ -212,6 +389,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             return;
         }
         try {
+            String focusMode = cameraController.getFocusMode();
+            if (!"auto".equals(focusMode) && !"macro".equals(focusMode)) {
+                shelfView.setLastInput("Autofocus unavailable; camera focus mode is " + focusMode);
+                return;
+            }
             cameraController.beginFocus();
             focusPressed = true;
             shelfView.setLastInput("S1_1 half-press: autofocus requested");
@@ -243,35 +425,21 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             return;
         }
         if (!previewReady) {
-            startPreviewIfReady();
+            openCameraAndStartPreview(surfaceHolder);
         }
-        if (cameraController == null || !previewReady) {
+        if (cameraController == null || !previewReady || !directShutterStarted
+            || directShutterStopping) {
             shelfView.setLastInput(previewFailure == null
-                ? "S2 detected; waiting for camera preview"
+                ? "S2 detected; Sony direct shutter is not ready"
                 : previewFailure);
             return;
         }
-        try {
-            cameraController.capture();
-            capturePressed = true;
-            shelfView.setLastInput("S2 capture requested; check camera playback for the photo");
-        } catch (RuntimeException e) {
-            shelfView.setLastInput("Capture failed: " + e.getMessage());
-            Log.e(TAG, "Sony photo capture failed", e);
-        }
+        capturePressed = true;
+        shelfView.setLastInput("S2 detected; Sony camera handles and saves the photo");
     }
 
     private void endCapture() {
         capturePressed = false;
-        if (cameraController == null) {
-            return;
-        }
-        try {
-            cameraController.cancelCapture();
-            shelfView.setLastInput("Capture released; check camera playback for the photo");
-        } catch (SonyCameraController.CameraAccessException e) {
-            shelfView.setLastInput("Capture release failed: " + e.getMessage());
-            Log.e(TAG, "Unable to release Sony shutter", e);
-        }
+        shelfView.setLastInput("Shutter released; check camera playback for the photo");
     }
 }

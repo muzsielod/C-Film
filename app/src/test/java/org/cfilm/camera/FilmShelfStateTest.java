@@ -38,6 +38,27 @@ public class FilmShelfStateTest {
     }
 
     @Test
+    public void exposureCountTracksLoadedRollAndResetsWhenRollChanges() {
+        FilmShelfState state = new FilmShelfState();
+
+        assertFalse(state.recordExposure());
+        assertEquals(0, state.getExposureCount());
+
+        state.toggleRoll();
+        assertTrue(state.recordExposure());
+        assertEquals(1, state.getExposureCount());
+        assertTrue(state.recordExposure());
+        assertEquals(2, state.getExposureCount());
+
+        state.toggleRoll();
+        assertEquals(0, state.getExposureCount());
+        assertFalse(state.recordExposure());
+
+        state.toggleRoll();
+        assertEquals(0, state.getExposureCount());
+    }
+
+    @Test
     public void catalogHasRgbParametersForEveryDemoLook() {
         for (FilmLook look : FilmCatalog.LOOKS) {
             assertEquals(3, look.contrast.length);

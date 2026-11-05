@@ -27,11 +27,20 @@ profiles are not connected to a renderer or Sony camera picture-style controls y
 The Android app in `app/` is the first side-loadable C-Film adaptation slice. It draws a
 camera-sized film shelf backed by M-Film look definitions, lets the user navigate stocks and
 load/unload a demo roll, and reports Sony key scan events. Its layout uses a 640x480 design
-baseline so text remains legible on the camera's 4:3 display. Sony CameraEx is opened while the
-activity is visible and released when it pauses. The app starts a camera preview, uses S1_1 (scan
-516) for autofocus, and requests a still photo on S2 (scan 518) only while a demo roll is loaded.
-A loaded demo roll keeps the selected stock fixed until the roll is unloaded. The selected film
-look is not applied to captured photos, and exposures are not counted yet.
+baseline so text remains legible on the camera's 4:3 display. A full-screen preview surface follows
+the Sony PMCADemo layout pattern, with the film shelf drawn as a translucent overlay. The app sends
+the camera-app registration broadcast, opens CameraEx on resume, and attaches the preview-surface
+callback after camera initialization, following PMCADemo's lifecycle. It selects the framebuffer
+mode used by PMCADemo. The UI distinguishes surface readiness, preview startup, and receiving actual
+preview frames. It uses S1_1 (scan 516) for autofocus when the camera focus mode supports it. When
+a demo roll is loaded, the app enables Sony's `CameraEx.startDirectShutter()` so the camera itself
+owns and saves physical shutter captures while the app is in front; it disables direct shutter
+when the roll is unloaded. The app does not issue a competing Android `takePicture()` call. Camera
+status is shown separately from key events. The frame count increments only when Sony reports a
+successful shutter (`STATUS_OK`) and resets when the demo roll is unloaded. If the camera does not
+provide shutter status callbacks, the count is shown as unknown without disabling capture. A loaded
+demo roll keeps the selected stock fixed until the roll is unloaded. The selected film look is not
+applied to captured photos.
 
 On the ILCE-7, Sony scan code 517 is `ISV_KEY_S1_2`, the second half-press stage—not the full
 shutter. `ISV_KEY_S2` is scan code 518. S1_2 is reported separately and never triggers a photo.
@@ -44,10 +53,9 @@ Build Tools 28.0.3. With those tools installed, build the debug APK with:
 gradle :app:assembleDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The target-device test is still
-required; emulator success cannot establish that the ILCE-7 forwards its physical keys correctly.
-GitHub Actions runs the unit tests and build, then publishes this debug APK as the
-`c-film-debug-apk` artifact for download from the workflow run.
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions runs the unit
+tests and build, then publishes this debug APK as the `c-film-debug-apk` artifact for download from
+the workflow run.
 
 ## First target and feasibility
 
@@ -68,20 +76,22 @@ An initial feasibility check found a community route for on-camera apps:
   handling, half/full-shutter capture, and browsing images on the SD card. This is evidence that
   the core interactions may be available, not proof they work on this exact body and firmware.
 
-This makes an on-camera C-Film app plausible, but not yet verified on the user's ILCE-7 running
-firmware 3.20. The route is community-developed and unsupported by Sony; it is not equivalent to
-an official Sony SDK. Keep C-Film in the Android-app layer and do not depend on firmware changes,
-service shells, or boot-time hooks.
+The user has confirmed on their ILCE-7 that the latest build shows live preview, saves a photo using
+Sony's direct-shutter path, and does not restart or crash the camera during capture. The route is
+community-developed and unsupported by Sony; it is not equivalent to an official Sony SDK. Keep
+C-Film in the Android-app layer and do not depend on firmware changes, service shells, or boot-time
+hooks.
 
 ### First on-camera proof
 
-Use the C-Film prototype as the first proof on this exact camera:
+The first on-camera proof is complete on the user's ILCE-7:
 
 1. The app installs and launches, and the full-screen film shelf is visible.
 2. Up/down moves between looks, Enter loads/unloads a demo roll, and the Delete key exits.
-3. Half-press and full shutter are reported distinctly as S1_1 (scan 516), S1_2 (scan 517), and S2
-   (scan 518). With a roll loaded, S1_1 requests autofocus and S2 requests a photo; verify the image
-   in camera playback and confirm that S1_2 alone never takes a photo.
+3. The user confirmed the full-screen preview works and a loaded roll enables S2 capture through
+   Sony's direct-shutter API; the resulting photo is saved without restarting the camera.
+   Autofocus behavior depends on the camera's focus mode (the supplied parameters reported manual
+   focus), and S1_2 (scan 517) remains distinct from full shutter S2 (scan 518).
 
 If installation requires an unsupported firmware/service modification or the camera behaves
 unreliably, stop and reassess rather than risking the body. The user should decide whether to test

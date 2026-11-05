@@ -10,7 +10,6 @@ import android.view.View;
 final class FilmShelfView extends View {
     private static final float DESIGN_WIDTH = 640.0f;
     private static final float DESIGN_HEIGHT = 480.0f;
-    private static final int BACKGROUND = 0xff171716;
     private static final int PANEL = 0xff242421;
     private static final int TEXT = 0xfff0eee6;
     private static final int MUTED = 0xffaaa69a;
@@ -20,6 +19,8 @@ final class FilmShelfView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final FilmShelfState state;
     private String lastInput = "Waiting for camera keys";
+    private String cameraStatus = "Waiting for preview surface";
+    private boolean exposureTrackingAvailable;
 
     FilmShelfView(Context context, FilmShelfState state) {
         super(context);
@@ -29,6 +30,16 @@ final class FilmShelfView extends View {
 
     void setLastInput(String input) {
         lastInput = input;
+        invalidate();
+    }
+
+    void setCameraStatus(String status) {
+        cameraStatus = status;
+        invalidate();
+    }
+
+    void setExposureTrackingAvailable(boolean available) {
+        exposureTrackingAvailable = available;
         invalidate();
     }
 
@@ -46,7 +57,7 @@ final class FilmShelfView extends View {
         float left = (width - DESIGN_WIDTH * scale) / 2.0f;
         float top = (height - DESIGN_HEIGHT * scale) / 2.0f;
 
-        canvas.drawColor(BACKGROUND);
+        canvas.drawColor(0x70000000);
 
         canvas.save();
         canvas.translate(left, top);
@@ -76,27 +87,32 @@ final class FilmShelfView extends View {
         }
 
         paint.setColor(PANEL);
-        canvas.drawRoundRect(new RectF(394, 112, 608, 322), 8, 8, paint);
-        drawText(canvas, "ROLL", 412, 143, 13, MUTED, true);
+        canvas.drawRoundRect(new RectF(394, 112, 608, 344), 8, 8, paint);
+        paint.setColor(0xff080808);
+        canvas.drawRoundRect(new RectF(402, 120, 600, 224), 4, 4, paint);
+        drawText(canvas, "ROLL", 412, 246, 13, MUTED, true);
         drawText(canvas, state.isRollLoaded() ? "LOADED" : "EMPTY",
-            412, 177, 22, state.isRollLoaded() ? GREEN : TEXT, true);
+            412, 272, 19, state.isRollLoaded() ? GREEN : TEXT, true);
         drawText(canvas, state.isRollLoaded() ? state.getRollLook().name : "No look loaded",
-            412, 199, 12, TEXT, false);
+            412, 292, 11, TEXT, false);
         if (state.isRollLoaded()) {
             FilmLook look = state.getRollLook();
             drawText(canvas, "ISO " + look.iso + " / WB " + look.balanceKelvin + "K",
-                412, 222, 12, MUTED, false);
+                412, 312, 11, MUTED, false);
         }
-        drawText(canvas, "CameraEx capture when roll is loaded", 412, 256, 11, MUTED, false);
-        drawText(canvas, "Look not applied to photos yet", 412, 278, 11, MUTED, false);
-        drawText(canvas, "No exposure counter yet", 412, 299, 11, MUTED, false);
+        String frameCount = exposureTrackingAvailable
+            ? "FRAMES " + state.getExposureCount()
+            : "FRAMES ?";
+        drawText(canvas, state.isRollLoaded() ? frameCount : "LOAD ROLL TO ENABLE S2",
+            412, 333, 10, MUTED, true);
 
-        drawText(canvas, "CAMERA INPUT", 32, 354, 13, MUTED, true);
-        drawText(canvas, lastInput, 32, 379, 13, TEXT, false);
+        drawText(canvas, "CAMERA STATUS", 32, 354, 13, MUTED, true);
+        drawText(canvas, cameraStatus, 32, 379, 13, TEXT, false);
+        drawText(canvas, "LAST INPUT: " + lastInput, 32, 401, 11, MUTED, false);
         drawText(canvas, "UP / DOWN  SELECT LOOK        ENTER  LOAD / UNLOAD",
-            32, 421, 12, TEXT, true);
+            32, 436, 12, TEXT, true);
         drawText(canvas, "S1_1 FOCUS   S2 CAPTURE   DELETE EXIT",
-            32, 451, 12, MUTED, false);
+            32, 463, 12, MUTED, false);
 
         canvas.restore();
     }
