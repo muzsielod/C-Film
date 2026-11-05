@@ -33,10 +33,12 @@ the camera-app registration broadcast, opens CameraEx on resume, and attaches th
 callback after camera initialization, following PMCADemo's lifecycle. It selects the framebuffer
 mode used by PMCADemo. The UI distinguishes surface readiness, preview startup, and receiving actual
 preview frames. It uses S1_1 (scan 516) for autofocus and requests a still photo on S2 (scan 518)
-only while a demo roll is loaded. Camera status is shown separately from key events. A loaded demo
-roll keeps
-the selected stock fixed until the roll is unloaded. The selected film look is not applied to
-captured photos, and exposures are not counted yet.
+only while a demo roll is loaded. The JPEG callback is saved to `DCIM/Camera` and indexed for
+playback; the shutter-release event no longer cancels the still capture, and preview is restarted
+after the JPEG callback. The UI reports whether a JPEG was received and saved. Camera status is
+shown separately from key events. A loaded demo roll keeps the selected stock fixed until the roll
+is unloaded. The selected film look is not applied to captured photos, and exposures are not counted
+yet.
 
 On the ILCE-7, Sony scan code 517 is `ISV_KEY_S1_2`, the second half-press stage—not the full
 shutter. `ISV_KEY_S2` is scan code 518. S1_2 is reported separately and never triggers a photo.

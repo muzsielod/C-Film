@@ -95,20 +95,25 @@ final class SonyCameraController {
         camera.cancelAutoFocus();
     }
 
-    void capture() {
-        camera.takePicture(null, null, null);
+    void capture(final CaptureListener listener) {
+        camera.takePicture(null, null, new Camera.PictureCallback() {
+            @Override
+            public void onPictureTaken(byte[] data, Camera camera) {
+                listener.onPictureTaken(data);
+                try {
+                    camera.startPreview();
+                    listener.onPreviewRestarted();
+                } catch (RuntimeException e) {
+                    listener.onPreviewRestartFailed(e);
+                }
+            }
+        });
     }
 
-    void cancelCapture() throws CameraAccessException {
-        try {
-            cameraExType.getMethod("cancelTakePicture").invoke(cameraEx);
-        } catch (NoSuchMethodException e) {
-            throw new CameraAccessException("Sony capture cancel API is unavailable", e);
-        } catch (IllegalAccessException e) {
-            throw new CameraAccessException("Cannot access Sony capture cancel API", e);
-        } catch (InvocationTargetException e) {
-            throw fromInvocation("Sony capture could not be cancelled", e);
-        }
+    interface CaptureListener {
+        void onPictureTaken(byte[] data);
+        void onPreviewRestarted();
+        void onPreviewRestartFailed(RuntimeException error);
     }
 
     void close() {

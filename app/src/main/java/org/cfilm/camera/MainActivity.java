@@ -25,6 +25,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private boolean surfaceCallbackAttached;
     private boolean surfaceAvailable;
     private boolean capturePressed;
+    private boolean captureInProgress;
     private boolean focusPressed;
     private volatile boolean previewFrameReceived;
     private String previewFailure;
@@ -82,13 +83,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     protected void onPause() {
-        if (capturePressed && cameraController != null) {
-            try {
-                cameraController.cancelCapture();
-            } catch (SonyCameraController.CameraAccessException e) {
-                Log.e(TAG, "Unable to cancel Sony shutter while pausing", e);
-            }
-        }
         if (focusPressed && cameraController != null) {
             try {
                 cameraController.endFocus();
@@ -98,6 +92,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         }
         activityResumed = false;
         capturePressed = false;
+        captureInProgress = false;
         focusPressed = false;
         previewReady = false;
         surfaceAvailable = false;
@@ -333,7 +328,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     private void beginCapture() {
-        if (capturePressed) {
+        if (capturePressed || captureInProgress) {
             return;
         }
         if (!shelfState.isRollLoaded()) {
@@ -350,10 +345,82 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             return;
         }
         try {
-            cameraController.capture();
             capturePressed = true;
-            shelfView.setLastInput("S2 capture requested; check camera playback for the photo");
+            captureInProgress = true;
+            shelfView.setLastInput("S2 capture requested; waiting for JPEG");
+            cameraController.capture(new SonyCameraController.CaptureListener() {
+                @Override
+                public void onPictureTaken(final byte[] data) {
+                    if (data == null || data.length == 0) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                captureInProgress = false;
+                                shelfView.setLastInput("Camera returned no JPEG; photo not saved");
+                            }
+                        });
+                        return;
+                    }
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            shelfView.setLastInput("JPEG received; saving to camera storage");
+                        }
+                    });
+                    CameraPhotoStore.saveJpeg(MainActivity.this, data,
+                        new CameraPhotoStore.Callback() {
+                            @Override
+                            public void onSaved(final java.io.File file) {
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        captureInProgress = false;
+                                        shelfView.setLastInput("Photo saved: " + file.getName());
+                                    }
+                                });
+                            }
+
+                            @Override
+                            public void onFailed(final java.io.IOException error) {
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        captureInProgress = false;
+                                        shelfView.setLastInput("Photo save failed: "
+                                            + error.getMessage());
+                                    }
+                                });
+                            }
+                        });
+                }
+
+                @Override
+                public void onPreviewRestarted() {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            previewReady = true;
+                            shelfView.setCameraStatus("Preview resumed after capture");
+                        }
+                    });
+                }
+
+                @Override
+                public void onPreviewRestartFailed(final RuntimeException error) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            previewReady = false;
+                            shelfView.setCameraStatus("Preview restart failed: "
+                                + error.getMessage());
+                        }
+                    });
+                    Log.e(TAG, "Unable to restart Sony camera preview after capture", error);
+                }
+            });
         } catch (RuntimeException e) {
+            capturePressed = false;
+            captureInProgress = false;
             shelfView.setLastInput("Capture failed: " + e.getMessage());
             Log.e(TAG, "Sony photo capture failed", e);
         }
@@ -361,15 +428,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     private void endCapture() {
         capturePressed = false;
-        if (cameraController == null) {
-            return;
-        }
-        try {
-            cameraController.cancelCapture();
-            shelfView.setLastInput("Capture released; check camera playback for the photo");
-        } catch (SonyCameraController.CameraAccessException e) {
-            shelfView.setLastInput("Capture release failed: " + e.getMessage());
-            Log.e(TAG, "Unable to release Sony shutter", e);
-        }
+        shelfView.setLastInput("Shutter released; waiting for photo save");
     }
 }
