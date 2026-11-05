@@ -23,6 +23,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private boolean previewReady;
     private boolean activityResumed;
     private boolean surfaceCallbackAttached;
+    private boolean surfaceAvailable;
     private boolean capturePressed;
     private boolean focusPressed;
     private volatile boolean previewFrameReceived;
@@ -77,9 +78,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         }
         surfaceHolder.addCallback(this);
         surfaceCallbackAttached = true;
-        if (surfaceHolder.getSurface().isValid()) {
-            openCameraAndStartPreview(surfaceHolder);
-        }
     }
 
     @Override
@@ -102,6 +100,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         capturePressed = false;
         focusPressed = false;
         previewReady = false;
+        surfaceAvailable = false;
         previewFrameReceived = false;
         previewHandler.removeCallbacks(previewFrameTimeout);
         previewFailure = null;
@@ -177,12 +176,14 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
+        surfaceAvailable = true;
         shelfView.setCameraStatus("Preview surface created; connecting camera");
         openCameraAndStartPreview(holder);
     }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        surfaceAvailable = true;
         if (!previewReady) {
             shelfView.setCameraStatus("Preview surface changed: " + width + "x" + height);
         }
@@ -191,6 +192,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
+        surfaceAvailable = false;
         previewReady = false;
         previewFrameReceived = false;
         previewHandler.removeCallbacks(previewFrameTimeout);
@@ -209,12 +211,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (!activityResumed) {
             return;
         }
-        if (holder == null) {
-            shelfView.setCameraStatus("Preview surface callback returned no surface");
+        if (!surfaceAvailable) {
+            shelfView.setCameraStatus("Waiting for preview surface-created callback");
             return;
         }
-        if (!holder.getSurface().isValid()) {
-            shelfView.setCameraStatus("Preview surface callback received an invalid surface");
+        if (holder == null) {
+            shelfView.setCameraStatus("Preview surface callback returned no surface");
             return;
         }
         android.graphics.Rect surfaceFrame = holder.getSurfaceFrame();
