@@ -115,3 +115,13 @@ or any film manufacturer.
 
 This project is distributed under the GNU General Public License, version 2 only. See
 [`LICENSE`](LICENSE).
+
+## Disclaimer
+
+**Development status and validation.** C-Film is an experimental, in-development camera-app adaptation. The existing proof of concept on one Sony ILCE-7 does not validate the application on other Sony bodies, firmware revisions, camera configurations, or installation environments. Sony's on-camera Android interfaces used by this project are community-developed or reverse-engineered, are not an official Sony SDK, and may change or behave differently without notice.
+
+**Camera and image risk.** Installation or execution may cause camera instability, loss of app or image data, unexpected capture behaviour, or other device problems. Use only after independently checking device compatibility and installation requirements. Keep backups of photographs and camera data, avoid irreplaceable material, and do not experiment with firmware or unsupported modifications based solely on this project. The film-look definitions are not calibrated and are not yet applied to captured photos in the current app slice.
+
+**No warranty or liability.** This software is provided “AS IS”, without warranties or guarantees of any kind. To the fullest extent permitted by applicable law, the author and contributors disclaim responsibility and liability for loss or damage arising from installation, use, misuse, failure, or inability to operate, including damage to cameras, lenses, storage media, photographs, firmware, data, or other products. Nothing in this notice excludes liability that cannot lawfully be excluded.
+
+**Reuse and licensing.** The camera-side code identified in this repository is GPL-2.0-only; reuse, modification, and redistribution must follow that license and all applicable source notices. Some adapted M-Film components and definitions are separately identified in source headers and `THIRD_PARTY.md`. Review those notices before reusing any component; do not assume the whole of an upstream project is available under the same license.
